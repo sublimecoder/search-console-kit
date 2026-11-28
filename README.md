@@ -67,7 +67,7 @@ Each one has `--self-test`.
 
 ## What it won't do
 
-It's read-only. It never edits or deploys your site and never requests indexing for you; that's a button you click in Search Console. It sends nothing anywhere except Google's APIs, Google autocomplete and the Hacker News search API.
+It's read-only. It never edits or deploys your site and never requests indexing for you; that's a button you click in Search Console. It contacts nothing except your own sitemap, Google's APIs, Google autocomplete and the Hacker News search API.
 
 ## Where it comes from
 
