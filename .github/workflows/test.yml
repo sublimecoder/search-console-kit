@@ -1,0 +1,23 @@
+name: self-tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Self-tests (stdlib only, no network, no key)
+        working-directory: skills/search-console-kit/scripts
+        run: |
+          for f in gsc_fetch keyword_map gsc_watch trend_watch gsc_inspect; do
+            python3 -I "$f.py" --self-test
+          done

@@ -1,0 +1,17 @@
+{
+  "name": "search-console-kit",
+  "description": "SEO analysis of your own site from Google Search Console, inside your coding agent.",
+  "owner": {
+    "name": "Jared Smith",
+    "url": "https://sublimecoding.com"
+  },
+  "plugins": [
+    {
+      "name": "search-console-kit",
+      "source": "./",
+      "description": "Keyword map, competing pages, striking distance, index coverage, monthly movers and rising searches from your own Search Console data.",
+      "version": "1.0.0",
+      "license": "MIT"
+    }
+  ]
+}

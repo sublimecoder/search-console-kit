@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+# Never commit a key, even by accident.
+*service-account*.json
+*-key.json
+# Run outputs are your own Search Console data.
+/inspect.jsonl
+/*state.json
+/rows.csv
+/pages.csv

@@ -1,0 +1,12 @@
+query,page,clicks,impressions,ctr,position
+postgres autovacuum tuning,https://devnotes.example/blog/autovacuum-is-not-optional,41,1830,0.0224,6.1
+autovacuum settings,https://devnotes.example/blog/autovacuum-is-not-optional,12,640,0.0188,7.4
+postgres max_connections,https://devnotes.example/blog/max-connections-is-not-a-capacity-plan,3,910,0.0033,11.2
+max connections postgres,https://devnotes.example/blog/max-connections-is-not-a-capacity-plan,1,420,0.0024,12.8
+kubernetes resource requests,https://devnotes.example/blog/kubernetes-requests-are-a-bill,9,770,0.0117,9.6
+kubernetes resource requests,https://devnotes.example/blog/six-weeks-of-vpa-recommendations,2,510,0.0039,14.3
+vpa recommendations,https://devnotes.example/blog/six-weeks-of-vpa-recommendations,5,260,0.0192,8.8
+node pool right sizing,https://devnotes.example/blog/node-pool-right-sizing-without-a-new-tool,6,300,0.02,5.2
+gke node pool cost,https://devnotes.example/blog/node-pool-right-sizing-without-a-new-tool,1,180,0.0056,15.9
+partition events table,https://devnotes.example/blog/partition-the-events-table-early,0,95,0,18.4
+idle namespaces cost,https://devnotes.example/blog/idle-namespace-tax,0,40,0,9.1

@@ -1,0 +1,4 @@
+{
+  "seeds": ["postgres autovacuum", "kubernetes cost", "pgbouncer"],
+  "modifiers": ["", " vs", " how to", " for", " not"]
+}
