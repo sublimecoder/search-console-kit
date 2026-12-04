@@ -60,7 +60,7 @@ The pieces, if you'd rather run them yourself:
 | `gsc_fetch.py` | Pulls query × page rows (or a page's daily chart with `--dims date --contains page=/path`). |
 | `keyword_map.py` | Who owns each query, competing pages, positions 8-20, retitle candidates, pages nobody sees. |
 | `gsc_inspect.py` | Index coverage for every sitemap URL. Resumable, because Google's inspection API is slow. |
-| `gsc_watch.py` | The last 28 days vs the 28 before: pages that moved, new pages, queries newly near page one. |
+| `gsc_watch.py` | The last 28 days vs the 28 before: pages that moved, new pages, queries newly near page one, and pages that held their position but lost clicks. |
 | `trend_watch.py` | New Google autocomplete suggestions and Hacker News spikes for your topics. No key needed. |
 
 Each one has `--self-test`.

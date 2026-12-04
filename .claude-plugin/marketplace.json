@@ -10,7 +10,7 @@
       "name": "search-console-kit",
       "source": "./",
       "description": "Keyword map, competing pages, striking distance, index coverage, monthly movers and rising searches from your own Search Console data.",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "license": "MIT"
     }
   ]

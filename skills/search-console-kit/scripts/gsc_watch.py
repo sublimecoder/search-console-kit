@@ -11,6 +11,9 @@ Compares the last 28 days with the 28 before (Search Console data lags about
   striking  query/page pairs at position 8-20 with 20+ impressions that the
             previous run hadn't seen (state file), i.e. newly close to page 1
   cannibal  queries where 2+ pages each draw 20%+ of impressions (keyword_map)
+  drops     pages whose average position held (within 1.0) while clicks and CTR
+            both fell 30%+ (10+ clicks before): often Google's AI answer at the
+            top of the results taking the clicks; lost demand shows in moves
   totals    site impressions and clicks, both windows
 The first run records striking pairs as a baseline and reports none of them
 as new. The last line is a one-line summary for a notifier.
@@ -33,10 +36,10 @@ def to_rows(api_rows):
 
 def page_totals(api_rows):
     key = km.make_keyer([r["keys"][0] for r in api_rows])
-    t = {}
+    t = {}  # page -> [impressions, clicks, position x impressions]
     for r in api_rows:
-        p = key(r["keys"][0]); a = t.setdefault(p, [0, 0])
-        a[0] += int(r.get("impressions", 0)); a[1] += int(r.get("clicks", 0))
+        p = key(r["keys"][0]); a = t.setdefault(p, [0, 0, 0.0]); i = int(r.get("impressions", 0))
+        a[0] += i; a[1] += int(r.get("clicks", 0)); a[2] += i * float(r.get("position", 0))
     return t
 
 
@@ -51,6 +54,20 @@ def moves(cur, prev, min_impr=100, ratio=0.5, big=1000):
         if abs(c - b) / b >= ratio or abs(c - b) >= big:
             moved.append({"page": p, "prev": b, "cur": c, "delta": c - b})
     return sorted(moved, key=lambda m: m["delta"]), sorted(new, key=lambda m: -m["cur"])
+
+
+def click_drops(cur, prev, min_clicks=10, fall=0.3, held=1.0):
+    """Pages whose position held within `held` while clicks and CTR both fell by
+    `fall`+. Requiring the CTR drop keeps out lost demand (fewer impressions)."""
+    out = []
+    for p, (bi, bc, bw) in prev.items():
+        ci, cc, cw = (cur.get(p, []) + [0, 0, 0.0])[:3]
+        if bc < min_clicks or not ci: continue  # gone entirely: that is a move
+        bpos, cpos = bw / bi, cw / ci
+        if abs(cpos - bpos) <= held and cc <= (1 - fall) * bc and cc / ci <= (1 - fall) * bc / bi:
+            out.append({"page": p, "prev_clicks": bc, "cur_clicks": cc, "prev_ctr": bc / bi, "cur_ctr": cc / ci,
+                        "prev_pos": round(bpos, 1), "cur_pos": round(cpos, 1)})
+    return sorted(out, key=lambda d: d["cur_clicks"] - d["prev_clicks"])
 
 
 def new_striking(rows, state, min_impr=20):
@@ -74,7 +91,8 @@ def run(site, tok, state, end=None):
     tot = lambda t: (sum(v[0] for v in t.values()), sum(v[1] for v in t.values()))
     state["last_run"] = end.isoformat()
     return {"window": f"{c0}..{c1} vs {p0}..{p1}", "totals": {"cur": tot(cur_pages), "prev": tot(prev_pages)},
-            "moves": moves(cur_pages, prev_pages)[0], "new_pages": moves(cur_pages, prev_pages)[1], "striking_new": fresh[:15], "baseline": baseline, "cannibal": cannibal}
+            "moves": moves(cur_pages, prev_pages)[0], "new_pages": moves(cur_pages, prev_pages)[1], "striking_new": fresh[:15], "baseline": baseline, "cannibal": cannibal,
+            "click_drops": click_drops(cur_pages, prev_pages)}
 
 
 def report(r, name):
@@ -87,8 +105,12 @@ def report(r, name):
     L += [f"- \"{s['query']}\" -> {s['page']}: {s['impr']} @ {s['pos']:.1f}" for s in r["striking_new"]] or ["- none"]
     L += ["", "## Competing pages"]
     L += [f"- \"{c['query']}\": " + ", ".join(f"{p} {i}@{pos}" for p, i, pos in c["pages"]) for c in r["cannibal"]] or ["- none"]
+    drops = r.get("click_drops", [])
+    L += ["", "## Position held, clicks and CTR fell 30%+ (10+ clicks before; check for an AI answer on its queries)"]
+    L += [f"- {d['page']}: clicks {d['prev_clicks']} -> {d['cur_clicks']}, CTR {100 * d['prev_ctr']:.1f}% -> {100 * d['cur_ctr']:.1f}%, "
+          f"position {d['prev_pos']} -> {d['cur_pos']}" for d in drops] or ["- none"]
     big = [m for m in r["moves"] if abs(m["delta"]) >= 300]
-    L += ["", f"gsc watch: {len(r['moves'])} page move(s) ({len(big)} of 300+), {len(r.get('new_pages', []))} new page(s), {len(r['striking_new'])} new near-page-1, {len(r['cannibal'])} competing; clicks {pc} -> {cc}"]
+    L += ["", f"gsc watch: {len(r['moves'])} page move(s) ({len(big)} of 300+), {len(r.get('new_pages', []))} new page(s), {len(r['striking_new'])} new near-page-1, {len(r['cannibal'])} competing, {len(drops)} click drop(s) at held position; clicks {pc} -> {cc}"]
     return "\n".join(L)
 
 
@@ -105,6 +127,18 @@ def self_test():
     fresh, base = new_striking(r2, st); assert [f["query"] for f in fresh] == ["q2"] and not base
     fresh, _ = new_striking([], st); assert fresh == [] and st["striking"] == []   # q1, q2 dropped out
     fresh, _ = new_striking(r2, st); assert sorted(f["query"] for f in fresh) == ["q1", "q2"]  # back: new again
+    prev = {"/held": [1000, 40, 4200.0], "/demand": [1000, 40, 4000.0], "/moved": [1000, 40, 4000.0],
+            "/few": [1000, 9, 4000.0], "/gone": [1000, 40, 4000.0]}
+    cur = {"/held": [1000, 20, 4500.0],    # 4.2 -> 4.5, CTR 4% -> 2%: flagged
+           "/demand": [500, 20, 2000.0],   # impressions halved, CTR flat: lost demand, not flagged
+           "/moved": [1000, 20, 6500.0],   # 4.0 -> 6.5: rank fell, not flagged
+           "/few": [1000, 2, 4000.0]}      # under 10 clicks before; /gone has no impressions now
+    d = click_drops(cur, prev)
+    assert [x["page"] for x in d] == ["/held"] and (d[0]["prev_pos"], d[0]["cur_pos"]) == (4.2, 4.5), d
+    assert click_drops({"/a": [100, 7, 300.0]}, {"/a": [100, 10, 300.0]})[0]["cur_clicks"] == 7  # exactly -30%
+    pt = page_totals([{"keys": ["https://x.com/a"], "impressions": 30, "clicks": 1, "position": 2.0},
+                      {"keys": ["https://x.com/a#h"], "impressions": 10, "clicks": 0, "position": 6.0}])
+    v = next(iter(pt.values())); assert v[:2] == [40, 1] and v[2] / v[0] == 3.0, pt  # impression-weighted
     rep = report({"window": "w", "totals": {"cur": (10, 1), "prev": (5, 0)}, "moves": [], "new_pages": [], "striking_new": fresh, "baseline": False, "cannibal": []}, "x")
     assert rep.splitlines()[-1].startswith("gsc watch: 0 page move(s)")
     print("gsc_watch --self-test: ok")

@@ -1,6 +1,6 @@
 {
   "name": "search-console-kit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "SEO analysis of your own site from Google Search Console, run locally on your own free key: keyword map, competing pages, striking distance, index coverage for every sitemap URL, monthly movers, and rising searches. Read-only. Never invents a number.",
   "author": {
     "name": "Jared Smith",

@@ -66,5 +66,6 @@ A short report with the fixes ranked by evidence: the page, the query, the numbe
 - internal links into "crawled, not indexed" pages
 - merging two pages that compete for one query
 - a post for a rising search the site already has standing on
+- for a page that held its position but lost clicks: search its top queries and see what Google now shows above it before changing the page
 
 Say what you didn't check. Change nothing on the site without the user's go-ahead.
