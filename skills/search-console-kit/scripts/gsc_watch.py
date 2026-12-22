@@ -10,6 +10,8 @@ Compares the last 28 days with the 28 before (Search Console data lags about
             1,000+ in absolute terms; pages new this window are listed separately
   striking  query/page pairs at position 8-20 with 20+ impressions that the
             previous run hadn't seen (state file), i.e. newly close to page 1
+  breakout  queries absent last window with 50+ impressions now, or up 3x to 75+,
+            at any position. Google hides rare queries, so "absent" can mean rare
   cannibal  queries where 2+ pages each draw 20%+ of impressions (keyword_map)
   drops     pages whose average position held (within 1.0) while clicks and CTR
             both fell 30%+ (10+ clicks before): often Google's AI answer at the
@@ -80,6 +82,24 @@ def new_striking(rows, state, min_impr=20):
     return sorted(fresh, key=lambda r: -r["impr"]), first
 
 
+def breakouts(cur, prev, rows, new_min=50, spike_min=75, times=3):
+    """Queries new this window or up `times`x, with the page drawing most of each."""
+    top = {}
+    for r in rows:
+        if r["query"] not in top or r["impr"] > top[r["query"]]["impr"]: top[r["query"]] = r
+    out = []
+    for q, (c, _, w) in cur.items():
+        b = prev.get(q, [0])[0]
+        if (b == 0 and c >= new_min) or (b and c >= spike_min and c >= times * b):
+            out.append({"query": q, "prev": b, "cur": c, "pos": round(w / c, 1), "page": top.get(q, {}).get("page", "")})
+    return sorted(out, key=lambda x: x["prev"] - x["cur"])
+
+
+def query_totals(api_rows):
+    return {r["keys"][0]: [int(r.get("impressions", 0)), int(r.get("clicks", 0)),
+                           int(r.get("impressions", 0)) * float(r.get("position", 0))] for r in api_rows}
+
+
 def run(site, tok, state, end=None):
     end = end or dt.date.today() - dt.timedelta(days=3)
     c0, c1 = end - dt.timedelta(days=27), end
@@ -87,11 +107,12 @@ def run(site, tok, state, end=None):
     cur_pages, prev_pages = page_totals(pull(site, tok, c0, c1, ["page"])), page_totals(pull(site, tok, p0, p1, ["page"]))
     rows = to_rows(pull(site, tok, c0, c1, ["query", "page"]))
     fresh, baseline = new_striking(rows, state)
+    brk = breakouts(query_totals(pull(site, tok, c0, c1, ["query"])), query_totals(pull(site, tok, p0, p1, ["query"])), rows)
     cannibal = km.build(rows, min_impr=20, top=10)["cannibal"]
     tot = lambda t: (sum(v[0] for v in t.values()), sum(v[1] for v in t.values()))
     state["last_run"] = end.isoformat()
     return {"window": f"{c0}..{c1} vs {p0}..{p1}", "totals": {"cur": tot(cur_pages), "prev": tot(prev_pages)},
-            "moves": moves(cur_pages, prev_pages)[0], "new_pages": moves(cur_pages, prev_pages)[1], "striking_new": fresh[:15], "baseline": baseline, "cannibal": cannibal,
+            "moves": moves(cur_pages, prev_pages)[0], "new_pages": moves(cur_pages, prev_pages)[1], "striking_new": fresh[:15], "baseline": baseline, "cannibal": cannibal, "breakouts": brk,
             "click_drops": click_drops(cur_pages, prev_pages)}
 
 
@@ -103,6 +124,9 @@ def report(r, name):
     L += [f"- {m['page']}: {m['cur']}" for m in r.get("new_pages", [])[:10]] or ["- none"]
     L += ["", "## Newly at positions 8-20 (20+ impressions)" + (" (baseline run, none reported)" if r["baseline"] else "")]
     L += [f"- \"{s['query']}\" -> {s['page']}: {s['impr']} @ {s['pos']:.1f}" for s in r["striking_new"]] or ["- none"]
+    brk = r.get("breakouts", [])
+    L += ["", f"## Breakout queries ({len(brk)}): new with 50+ impressions, or up 3x to 75+"]
+    L += [f"- \"{b['query']}\" -> {b['page'] or 'page unknown'}: {b['prev']} -> {b['cur']} @ {b['pos']}" for b in brk[:15]] or ["- none"]
     L += ["", "## Competing pages"]
     L += [f"- \"{c['query']}\": " + ", ".join(f"{p} {i}@{pos}" for p, i, pos in c["pages"]) for c in r["cannibal"]] or ["- none"]
     drops = r.get("click_drops", [])
@@ -110,7 +134,7 @@ def report(r, name):
     L += [f"- {d['page']}: clicks {d['prev_clicks']} -> {d['cur_clicks']}, CTR {100 * d['prev_ctr']:.1f}% -> {100 * d['cur_ctr']:.1f}%, "
           f"position {d['prev_pos']} -> {d['cur_pos']}" for d in drops] or ["- none"]
     big = [m for m in r["moves"] if abs(m["delta"]) >= 300]
-    L += ["", f"gsc watch: {len(r['moves'])} page move(s) ({len(big)} of 300+), {len(r.get('new_pages', []))} new page(s), {len(r['striking_new'])} new near-page-1, {len(r['cannibal'])} competing, {len(drops)} click drop(s) at held position; clicks {pc} -> {cc}"]
+    L += ["", f"gsc watch: {len(r['moves'])} page move(s) ({len(big)} of 300+), {len(r.get('new_pages', []))} new page(s), {len(r['striking_new'])} new near-page-1, {len(brk)} breakout, {len(r['cannibal'])} competing, {len(drops)} click drop(s) at held position; clicks {pc} -> {cc}"]
     return "\n".join(L)
 
 
@@ -136,6 +160,10 @@ def self_test():
     d = click_drops(cur, prev)
     assert [x["page"] for x in d] == ["/held"] and (d[0]["prev_pos"], d[0]["cur_pos"]) == (4.2, 4.5), d
     assert click_drops({"/a": [100, 7, 300.0]}, {"/a": [100, 10, 300.0]})[0]["cur_clicks"] == 7  # exactly -30%
+    b = breakouts({"new": [50, 0, 1500.0], "rare": [49, 0, 98.0], "x3": [75, 1, 300.0], "x2": [90, 0, 90.0], "low": [74, 0, 74.0]},
+                  {"x3": [25, 0, 0.0], "x2": [31, 0, 0.0], "low": [2, 0, 0.0], "gone": [500, 9, 0.0]},
+                  [{"query": "x3", "page": "/a", "impr": 5}, {"query": "x3", "page": "/b", "impr": 70}])
+    assert [(x["query"], x["page"], x["pos"]) for x in b] == [("new", "", 30.0), ("x3", "/b", 4.0)], b
     pt = page_totals([{"keys": ["https://x.com/a"], "impressions": 30, "clicks": 1, "position": 2.0},
                       {"keys": ["https://x.com/a#h"], "impressions": 10, "clicks": 0, "position": 6.0}])
     v = next(iter(pt.values())); assert v[:2] == [40, 1] and v[2] / v[0] == 3.0, pt  # impression-weighted

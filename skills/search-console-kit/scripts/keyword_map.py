@@ -11,8 +11,10 @@ with no search presence.
 
 Sections:
   owners    each page's primary query (most impressions) and its top queries
-  cannibal  queries where 2+ pages each draw >= 20% of the impressions
+  cannibal  queries where 2+ pages each draw >= 20% of the impressions, unless
+            one page at position <= 2.5 already takes >= 85% of the clicks
   striking  query/page pairs at position 8-20, by impressions (page 2 to page 1)
+  long      queries of 6+ words (how people phrase things to AI search), any position
   retitle   pages whose title shares no content word with their primary query
   absent    live pages with no impressions at all in the window
 """
@@ -94,7 +96,9 @@ def build(rows, pages=None, min_impr=10, top=15, now=None, page_totals=None):
     for q, rs in by_query.items():
         total = sum(r["impr"] for r in rs)
         big = [r for r in rs if r["impr"] >= max(min_impr, 0.2 * total)]
-        if len(big) >= 2:
+        clicks = sum(r["clicks"] for r in rs)
+        settled = clicks and any(r["pos"] <= 2.5 and r["clicks"] >= 0.85 * clicks for r in rs)
+        if len(big) >= 2 and not settled:
             cannibal.append({"query": q, "impr": total,
                              "pages": sorted(((r["page"], r["impr"], round(r["pos"], 1)) for r in big),
                                              key=lambda x: -x[1])})
@@ -102,6 +106,9 @@ def build(rows, pages=None, min_impr=10, top=15, now=None, page_totals=None):
     striking = sorted(({"query": r["query"], "page": r["page"], "impr": r["impr"],
                         "pos": round(r["pos"], 1)} for r in rows
                        if 8 <= r["pos"] <= 20 and r["impr"] >= min_impr), key=lambda s: -s["impr"])
+    long_q = sorted(({"query": r["query"], "page": r["page"], "impr": r["impr"],
+                      "pos": round(r["pos"], 1)} for r in rows
+                     if len(r["query"].split()) >= 6 and r["impr"] >= min_impr), key=lambda s: -s["impr"])
     retitle, absent = [], []
     if pages:
         live = {path_of(p["url"]): p for p in pages
@@ -113,7 +120,7 @@ def build(rows, pages=None, min_impr=10, top=15, now=None, page_totals=None):
                 retitle.append({"page": o["page"], "title": p["title"], "primary": o["primary"], "impr": o["impr"]})
         seen = page_totals if page_totals is not None else by_page
         absent = sorted(u for u in live if not seen.get(u))
-    return {"owners": owners[:top], "cannibal": cannibal[:top], "striking": striking[:top],
+    return {"owners": owners[:top], "cannibal": cannibal[:top], "striking": striking[:top], "long": long_q[:top],
             "retitle": retitle[:top], "absent": absent, "pages_with_impressions": len(by_page),
             "absent_basis": "page totals" if page_totals is not None else "query rows only (anonymized queries hidden)",
             "queries": len(by_query)}
@@ -130,6 +137,8 @@ def report(m):
           for c in m["cannibal"]] or ["- none"]
     L += ["", "## Striking distance (position 8-20)"]
     L += [f"- \"{s['query']}\" -> {s['page']}: {s['impr']} impr @ {s['pos']}" for s in m["striking"]] or ["- none"]
+    L += ["", "## Long queries (6+ words: answer these in a heading and its first sentence)"]
+    L += [f"- \"{s['query']}\" -> {s['page']}: {s['impr']} impr @ {s['pos']}" for s in m["long"]] or ["- none"]
     if m["retitle"] or m["absent"]:
         L += ["", "## Retitle candidates (title shares no word with the primary query)"]
         L += [f"- {r['page']}: \"{r['title']}\" vs \"{r['primary']}\" ({r['impr']})" for r in m["retitle"]] or ["- none"]
@@ -168,7 +177,12 @@ def self_test():
     m3 = build([{"query": "東京 ラーメン", "page": "/r", "clicks": 0, "impr": 50, "pos": 5.0}],
                [{"url": "/r", "title": "東京 ラーメン ガイド", "published_at": "2026-01-01"}], now="2026-11-27")
     assert m3["retitle"] == [], m3["retitle"]
-    report(m)
+    pair = lambda c, pos: [{"query": "how much does a vciso cost per month", "page": "/a", "clicks": c, "impr": 100, "pos": pos},
+                           {"query": "how much does a vciso cost per month", "page": "/b", "clicks": 1, "impr": 90, "pos": 7.0}]
+    assert build(pair(19, 1.5))["cannibal"] == []            # one page already won the query
+    assert len(build(pair(19, 3.0))["cannibal"]) == 1 and len(build(pair(2, 1.5))["cannibal"]) == 1
+    assert len(build(pair(2, 1.5))["long"]) == 2 and m["long"] == []
+    assert "Long queries" in report(m)
     print("keyword_map --self-test: ok")
 
 
