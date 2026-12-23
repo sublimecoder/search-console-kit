@@ -40,7 +40,7 @@ python3 scripts/gsc_fetch.py --site SITE --key KEY --days 90 > rows.csv
 python3 scripts/gsc_fetch.py --site SITE --key KEY --days 90 --dims page > pages.csv
 python3 scripts/keyword_map.py rows.csv --page-totals pages.csv [--pages pages.jsonl]
 ```
-It reports owners, competing pages, striking distance (positions 8-20), retitle candidates and pages with no impressions. `pages.jsonl` (one JSON object per page: `url`, `title`, and optional `published_at`) adds titles; build it from the site's sitemap, content files or CMS export if you can.
+It reports owners, competing pages, striking distance (positions 8-20), long queries (6+ words), retitle candidates and pages with no impressions. `pages.jsonl` (one JSON object per page: `url`, `title`, and optional `published_at`) adds titles; build it from the site's sitemap, content files or CMS export if you can.
 
 **Index coverage** (resumable; about 7 seconds per URL; quota is about 2,000 per day):
 ```
